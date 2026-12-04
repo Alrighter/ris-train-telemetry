@@ -1,0 +1,42 @@
+services:
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: tt-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    container_name: tt-clickhouse
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    environment:
+      - CLICKHOUSE_USER=telemetry
+      - CLICKHOUSE_PASSWORD=telemetry
+      - CLICKHOUSE_DB=telemetry
+    volumes:
+      - ch_data:/var/lib/clickhouse
+      - ./storage/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  postgres:
+    image: postgres:16
+    container_name: tt-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=telemetry
+      - POSTGRES_PASSWORD=telemetry
+      - POSTGRES_DB=telemetry
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./storage/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  ch_data:
+  pg_data:

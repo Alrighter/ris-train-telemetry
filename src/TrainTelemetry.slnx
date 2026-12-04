@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="Telemetry.Contracts/Telemetry.Contracts.csproj" />
+  <Project Path="Telemetry.Emulator/Telemetry.Emulator.csproj" />
+  <Project Path="Telemetry.Ingest/Telemetry.Ingest.csproj" />
+  <Project Path="Telemetry.Writer/Telemetry.Writer.csproj" />
+  <Project Path="Telemetry.Api/Telemetry.Api.csproj" />
+</Solution>
