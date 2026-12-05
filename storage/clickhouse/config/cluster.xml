@@ -1,0 +1,23 @@
+<clickhouse>
+    <!-- Кластер з двох шардів без реплік. Ключ шардування задає Distributed-таблиця (init.sql). -->
+    <remote_servers>
+        <telemetry>
+            <shard>
+                <replica>
+                    <host>clickhouse1</host>
+                    <port>9000</port>
+                    <user>telemetry</user>
+                    <password>telemetry</password>
+                </replica>
+            </shard>
+            <shard>
+                <replica>
+                    <host>clickhouse2</host>
+                    <port>9000</port>
+                    <user>telemetry</user>
+                    <password>telemetry</password>
+                </replica>
+            </shard>
+        </telemetry>
+    </remote_servers>
+</clickhouse>

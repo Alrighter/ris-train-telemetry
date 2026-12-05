@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 1s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # глибина черг напряму з RabbitMQ (не залежить від того, чи живий ingest)
+  - job_name: rabbitmq
+    metrics_path: /metrics/detailed
+    params:
+      family: [queue_coarse_metrics]
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+
+  # ingest і writer запускаються на хості через dotnet run
+  - job_name: ingest
+    static_configs:
+      - targets: ["host.docker.internal:5100"]
+
+  - job_name: writer
+    static_configs:
+      - targets: ["host.docker.internal:5300"]
