@@ -4,4 +4,5 @@
   <Project Path="Telemetry.Ingest/Telemetry.Ingest.csproj" />
   <Project Path="Telemetry.Writer/Telemetry.Writer.csproj" />
   <Project Path="Telemetry.Api/Telemetry.Api.csproj" />
+  <Project Path="Telemetry.Verifier/Telemetry.Verifier.csproj" />
 </Solution>

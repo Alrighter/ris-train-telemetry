@@ -1,0 +1,36 @@
+apiVersion: 1
+
+datasources:
+  # дашборд читає стан поїздів з репліки, а не з primary
+  - name: PostgreSQL (replica)
+    uid: pg-replica
+    type: grafana-postgresql-datasource
+    url: postgres-replica:5432
+    user: telemetry
+    isDefault: true
+    jsonData:
+      database: telemetry
+      sslmode: disable
+      postgresVersion: 1600
+      timeInterval: 1s
+    secureJsonData:
+      password: telemetry
+
+  - name: ClickHouse
+    uid: clickhouse
+    type: grafana-clickhouse-datasource
+    jsonData:
+      host: clickhouse1
+      port: 9000
+      protocol: native
+      username: telemetry
+      defaultDatabase: telemetry
+    secureJsonData:
+      password: telemetry
+
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    jsonData:
+      timeInterval: 1s

@@ -1,3 +1,19 @@
+x-clickhouse: &clickhouse
+  image: clickhouse/clickhouse-server:24.8
+  ulimits:
+    nofile:
+      soft: 262144
+      hard: 262144
+  environment:
+    - CLICKHOUSE_USER=telemetry
+    - CLICKHOUSE_PASSWORD=telemetry
+    - CLICKHOUSE_DB=telemetry
+  healthcheck:
+    test: ["CMD-SHELL", "clickhouse-client -u telemetry --password telemetry -q 'EXISTS TABLE telemetry.telemetry_raw' | grep -q 1"]
+    interval: 2s
+    timeout: 5s
+    retries: 60
+
 services:
   rabbitmq:
     image: rabbitmq:4-management
@@ -5,28 +21,37 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+      - "15692:15692"
 
-  clickhouse:
-    image: clickhouse/clickhouse-server:24.8
-    container_name: tt-clickhouse
+  clickhouse1:
+    <<: *clickhouse
+    container_name: tt-clickhouse1
+    hostname: clickhouse1
     ports:
       - "8123:8123"
       - "9000:9000"
-    ulimits:
-      nofile:
-        soft: 262144
-        hard: 262144
-    environment:
-      - CLICKHOUSE_USER=telemetry
-      - CLICKHOUSE_PASSWORD=telemetry
-      - CLICKHOUSE_DB=telemetry
     volumes:
-      - ch_data:/var/lib/clickhouse
+      - ch1_data:/var/lib/clickhouse
+      - ./storage/clickhouse/config/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
+      - ./storage/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  clickhouse2:
+    <<: *clickhouse
+    container_name: tt-clickhouse2
+    hostname: clickhouse2
+    ports:
+      - "8124:8123"
+      - "9001:9000"
+    volumes:
+      - ch2_data:/var/lib/clickhouse
+      - ./storage/clickhouse/config/cluster.xml:/etc/clickhouse-server/config.d/cluster.xml:ro
       - ./storage/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
 
   postgres:
     image: postgres:16
     container_name: tt-postgres
+    command: >
+      postgres -c wal_level=replica -c max_wal_senders=10 -c wal_keep_size=1GB -c hot_standby=on
     ports:
       - "5432:5432"
     environment:
@@ -35,8 +60,67 @@ services:
       - POSTGRES_DB=telemetry
     volumes:
       - pg_data:/var/lib/postgresql/data
-      - ./storage/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./storage/postgres/replication.sh:/docker-entrypoint-initdb.d/00-replication.sh:ro
+      - ./storage/postgres/init.sql:/docker-entrypoint-initdb.d/10-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U telemetry -d telemetry"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  postgres-replica:
+    image: postgres:16
+    container_name: tt-postgres-replica
+    user: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_replica_data:/var/lib/postgresql/data
+      - ./storage/postgres/replica.sh:/replica.sh:ro
+    command: ["bash", "/replica.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U telemetry -d telemetry"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: tt-prometheus
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./storage/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: tt-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_INSTALL_PLUGINS=grafana-clickhouse-datasource
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/var/lib/grafana/dashboards/dispatcher.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./storage/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./storage/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - clickhouse1
+      - postgres-replica
+      - prometheus
 
 volumes:
-  ch_data:
+  ch1_data:
+  ch2_data:
   pg_data:
+  pg_replica_data:
+  grafana_data:

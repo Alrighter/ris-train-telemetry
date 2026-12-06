@@ -1,0 +1,307 @@
+{
+  "uid": "load",
+  "title": "Навантаження: черги і запис",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": {
+    "from": "now-10m",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "tags": [
+    "telemetry"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Записано в ClickHouse, рядків/с",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT toStartOfSecond(written_at) AS time, countIf(dateDiff('second', ts, received_at) <= 30) AS live, countIf(NOT (dateDiff('second', ts, received_at) <= 30)) AS backfill FROM telemetry.telemetry_raw WHERE $__timeFilter(written_at) GROUP BY time ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter"
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "За written_at; live/backfill розрізняються за received_at - ts, як у ingest (30 с)"
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Глибина черг RabbitMQ",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (queue) (rabbitmq_detailed_queue_messages_ready{queue=~\"telemetry.*\"} + rabbitmq_detailed_queue_messages_unacked{queue=~\"telemetry.*\"})",
+          "legendFormat": "{{queue}}",
+          "range": true,
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "ready + unacked з rabbitmq_prometheus (оновлюється раз на кілька секунд)"
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Затримка live-показань: written_at − ts",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT toStartOfSecond(written_at) AS time, quantile(0.5)(dateDiff('millisecond', ts, written_at)) / 1000 AS p50, quantile(0.99)(dateDiff('millisecond', ts, written_at)) / 1000 AS p99, max(dateDiff('millisecond', ts, written_at)) / 1000 AS max FROM telemetry.telemetry_raw WHERE $__timeFilter(written_at) AND dateDiff('second', ts, received_at) <= 30 GROUP BY time ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "description": "Від датчика до запису в ClickHouse, тільки live-показання (backfill за визначенням старі)"
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Час у черзі і writer-і: written_at − received_at",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "refId": "A",
+          "editorType": "sql",
+          "queryType": "timeseries",
+          "format": 0,
+          "rawSql": "SELECT toStartOfSecond(written_at) AS time, quantileIf(0.99)(dateDiff('millisecond', received_at, written_at), dateDiff('second', ts, received_at) <= 30) / 1000 AS \"live p99\", quantileIf(0.99)(dateDiff('millisecond', received_at, written_at), NOT (dateDiff('second', ts, received_at) <= 30)) / 1000 AS \"backfill p99\" FROM telemetry.telemetry_raw WHERE $__timeFilter(written_at) GROUP BY time ORDER BY time"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Ingest: прийнято і 429, за секунду",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum by (queue) (rate(ingest_messages_total[5s]))",
+          "legendFormat": "прийнято {{queue}}",
+          "range": true,
+          "interval": "1s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "sum (rate(ingest_rejected_total[5s]))",
+          "legendFormat": "429",
+          "range": true,
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Writer: пачки з помилкою і повторні доставки",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "rate(writer_batches_total{result=\"failed\"}[5s])",
+          "legendFormat": "невдалі пачки/с",
+          "range": true,
+          "interval": "1s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "rate(writer_redelivered_total[5s])",
+          "legendFormat": "повторно доставлено/с",
+          "range": true,
+          "interval": "1s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "writer_last_batch_ms / 1000",
+          "legendFormat": "остання пачка, с",
+          "range": true,
+          "interval": "1s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {}
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  }
+}
